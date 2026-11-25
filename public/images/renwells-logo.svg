@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 72" fill="none" role="img" aria-label="RENWELLS MATTRESS">
+  <!-- Emblem Mark: Layered Sleep Wave & Crest in Turquoise, Red, and Magenta -->
+  <g transform="translate(6, 8)">
+    <!-- Outer Turquoise Shield / Pillow Crest -->
+    <rect x="2" y="4" width="52" height="48" rx="14" fill="#0097B2" />
+    <!-- Crisp Mattress Layer Waves -->
+    <path d="M10 30C16 23 24 23 30 28C36 33 42 33 46 27" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M10 38C16 32 24 32 30 37C36 42 42 42 46 36" stroke="#E0F7FA" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Brand Red & Magenta Accent Dots / Star Motif -->
+    <circle cx="20" cy="17" r="4" fill="#D92B2B"/>
+    <circle cx="33" cy="17" r="4" fill="#C81E6E"/>
+    <path d="M44 13L45.5 16.5L49 18L45.5 19.5L44 23L42.5 19.5L39 18L42.5 16.5Z" fill="#FFFFFF"/>
+  </g>
+  <!-- Wordmark -->
+  <text x="72" y="37" font-family="'Plus Jakarta Sans', 'Inter', Arial, sans-serif" font-size="25" font-weight="800" letter-spacing="1.5" fill="#1E293B">RENWELLS</text>
+  <!-- Accent Divider Line -->
+  <rect x="72" y="43" width="38" height="3" rx="1.5" fill="#0097B2"/>
+  <rect x="114" y="43" width="16" height="3" rx="1.5" fill="#D92B2B"/>
+  <rect x="134" y="43" width="12" height="3" rx="1.5" fill="#C81E6E"/>
+  <!-- Subtitle -->
+  <text x="72" y="59" font-family="'Plus Jakarta Sans', 'Inter', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="3.8" fill="#0097B2">MATTRESS</text>
+</svg>
