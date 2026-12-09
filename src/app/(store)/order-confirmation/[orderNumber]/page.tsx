@@ -43,10 +43,11 @@ export default async function OrderConfirmationPage({
             Order #{order.order_number}
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Thank You, {order.customer_name}!
+            Thank You for Your Purchase with Renwells Mattress!
           </h1>
           <p className="text-sm text-slate-600">
-            Your order has been registered with RENWELLS ENTERPRISE LLP. Payment Status:{' '}
+            Dear <strong className="text-slate-800">{order.customer_name}</strong>, your order has
+            been registered with RENWELLS ENTERPRISE LLP. Payment Status:{' '}
             <strong className="uppercase">{order.payment_status.replace('_', ' ')}</strong>
           </p>
         </div>

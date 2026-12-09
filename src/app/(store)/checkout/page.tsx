@@ -59,7 +59,7 @@ function CheckoutFormContent() {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (user) {
+    if (user && user.role === 'customer') {
       setForm((prev) => ({
         ...prev,
         customer_name: prev.customer_name || user.full_name || '',
