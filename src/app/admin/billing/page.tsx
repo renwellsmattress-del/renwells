@@ -80,6 +80,7 @@ export default function AdminBillingPage() {
     customer_gstin: string;
     place_of_supply: string;
     is_igst: boolean;
+    gst_inclusive: boolean;
     discount_amount: number;
     payment_status: BillPaymentStatus;
     payment_method: string;
@@ -98,6 +99,7 @@ export default function AdminBillingPage() {
     customer_gstin: '',
     place_of_supply: '24 - Gujarat',
     is_igst: false,
+    gst_inclusive: true,
     discount_amount: 0,
     payment_status: 'paid',
     payment_method: 'UPI',
@@ -142,6 +144,7 @@ export default function AdminBillingPage() {
       customer_gstin: '',
       place_of_supply: '24 - Gujarat',
       is_igst: false,
+      gst_inclusive: true,
       discount_amount: 0,
       payment_status: type === 'estimate' ? 'unpaid' : 'paid',
       payment_method: 'UPI',
@@ -167,6 +170,7 @@ export default function AdminBillingPage() {
       customer_gstin: b.customer_gstin || '',
       place_of_supply: b.place_of_supply || '24 - Gujarat',
       is_igst: b.is_igst,
+      gst_inclusive: b.gst_inclusive !== false,
       discount_amount: b.discount_amount || 0,
       payment_status: b.payment_status,
       payment_method: b.payment_method || 'UPI',
@@ -195,6 +199,7 @@ export default function AdminBillingPage() {
       customer_gstin: b.customer_gstin || '',
       place_of_supply: b.place_of_supply || '24 - Gujarat',
       is_igst: b.is_igst,
+      gst_inclusive: b.gst_inclusive !== false,
       discount_amount: b.discount_amount || 0,
       payment_status: 'paid',
       payment_method: b.payment_method || 'UPI',
@@ -211,24 +216,29 @@ export default function AdminBillingPage() {
       const nextItems = [...prev.items];
       const cur = { ...nextItems[idx], ...patch };
 
+      let exactSqFt = Number(cur.sq_ft) || 0;
       if (patch.size_inches !== undefined) {
         const parsed = parseDimensionsInches(patch.size_inches);
         if (parsed) {
+          exactSqFt = (parsed.dimA * parsed.dimB) / 144;
           cur.sq_ft = calculateSqFt(parsed.dimA, parsed.dimB);
         }
       }
 
       if (
-        patch.sq_ft !== undefined ||
-        patch.rate_per_sq_ft !== undefined ||
-        patch.size_inches !== undefined
+        patch.unit_price === undefined &&
+        (patch.sq_ft !== undefined ||
+          patch.rate_per_sq_ft !== undefined ||
+          patch.size_inches !== undefined)
       ) {
-        if (cur.sq_ft > 0 && cur.rate_per_sq_ft > 0) {
-          cur.unit_price = Math.round(cur.sq_ft * cur.rate_per_sq_ft);
+        if (exactSqFt > 0 && Number(cur.rate_per_sq_ft) > 0) {
+          cur.unit_price = Math.round(exactSqFt * Number(cur.rate_per_sq_ft));
         }
       }
 
-      cur.line_total = Math.round((Number(cur.unit_price) || 0) * Math.max(1, Number(cur.quantity) || 1));
+      cur.line_total = Math.round(
+        (Number(cur.unit_price) || 0) * Math.max(1, Number(cur.quantity) || 1)
+      );
       nextItems[idx] = cur;
       return { ...prev, items: nextItems };
     });
@@ -245,16 +255,35 @@ export default function AdminBillingPage() {
     });
   }
 
-  // Live totals preview
+  // Live totals preview (Exact GST Inclusive / Exclusive calculation)
   const liveSubtotal = form.items.reduce((s, i) => s + (i.line_total || 0), 0);
-  const liveTaxable = Math.max(0, liveSubtotal - (Number(form.discount_amount) || 0));
-  const discountFactor = liveSubtotal > 0 ? liveTaxable / liveSubtotal : 0;
-  const liveGst = Number(
-    form.items
-      .reduce((s, i) => s + ((i.line_total * discountFactor * (Number(i.gst_rate) || 0)) / 100), 0)
-      .toFixed(2)
-  );
-  const liveGrandTotal = Math.round(liveTaxable + liveGst);
+  const liveNetAfterDiscount = Math.max(0, liveSubtotal - (Number(form.discount_amount) || 0));
+  const discountFactor = liveSubtotal > 0 ? liveNetAfterDiscount / liveSubtotal : 0;
+
+  let liveTaxable = 0;
+  let liveGst = 0;
+  let liveGrandTotal = 0;
+
+  if (form.gst_inclusive) {
+    liveGrandTotal = Math.round(liveNetAfterDiscount);
+    let taxableSum = 0;
+    for (const item of form.items) {
+      const rate = Math.max(0, Number(item.gst_rate) || 0);
+      const itemNet = (item.line_total || 0) * discountFactor;
+      taxableSum += itemNet / (1 + rate / 100);
+    }
+    liveTaxable = Number(taxableSum.toFixed(2));
+    liveGst = Number(Math.max(0, liveGrandTotal - liveTaxable).toFixed(2));
+  } else {
+    liveTaxable = Number(liveNetAfterDiscount.toFixed(2));
+    let gstSum = 0;
+    for (const item of form.items) {
+      const rate = Math.max(0, Number(item.gst_rate) || 0);
+      gstSum += ((item.line_total || 0) * discountFactor * rate) / 100;
+    }
+    liveGst = Number(gstSum.toFixed(2));
+    liveGrandTotal = Math.round(liveTaxable + liveGst);
+  }
 
   async function handleSave() {
     setSaving(true);
@@ -582,15 +611,25 @@ export default function AdminBillingPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Tax Type</label>
-                  <select
-                    value={form.is_igst ? 'igst' : 'cgst'}
-                    onChange={(e) => setForm((f) => ({ ...f, is_igst: e.target.value === 'igst' }))}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                  >
-                    <option value="cgst">Gujarat (CGST + SGST)</option>
-                    <option value="igst">Outside Gujarat (IGST)</option>
-                  </select>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">GST Mode & Supply</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={form.gst_inclusive ? 'incl' : 'excl'}
+                      onChange={(e) => setForm((f) => ({ ...f, gst_inclusive: e.target.value === 'incl' }))}
+                      className="w-full px-2 py-2 border border-slate-200 rounded-lg text-xs bg-white font-semibold text-[#007A91]"
+                    >
+                      <option value="incl">GST Included</option>
+                      <option value="excl">GST Extra</option>
+                    </select>
+                    <select
+                      value={form.is_igst ? 'igst' : 'cgst'}
+                      onChange={(e) => setForm((f) => ({ ...f, is_igst: e.target.value === 'igst' }))}
+                      className="w-full px-2 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                    >
+                      <option value="cgst">CGST+SGST</option>
+                      <option value="igst">IGST</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -801,7 +840,7 @@ export default function AdminBillingPage() {
                         />
                       </div>
                       <div className="font-extrabold text-[#0097B2]">
-                        Line Total (ex-GST): {formatINR(item.line_total)}
+                        Line Total ({form.gst_inclusive ? 'Incl. GST' : 'Ex-GST'}): {formatINR(item.line_total)}
                       </div>
                     </div>
                   </div>
@@ -863,7 +902,9 @@ export default function AdminBillingPage() {
 
                 <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-2 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Subtotal (Ex-GST)</span>
+                    <span className="text-slate-600">
+                      Subtotal ({form.gst_inclusive ? 'GST Included' : 'Ex-GST'})
+                    </span>
                     <span className="font-bold">{formatINR(liveSubtotal)}</span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -877,10 +918,14 @@ export default function AdminBillingPage() {
                     />
                   </div>
                   <div className="flex justify-between">
+                    <span className="text-slate-600">Taxable Value (Base)</span>
+                    <span className="font-semibold">₹{liveTaxable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="flex justify-between">
                     <span className="text-slate-600">
-                      {form.is_igst ? 'IGST Total' : 'CGST + SGST Total'}
+                      {form.is_igst ? 'IGST (Included)' : 'CGST + SGST (Included)'}
                     </span>
-                    <span className="font-bold">{formatINR(liveGst)}</span>
+                    <span className="font-bold">₹{liveGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-base font-black text-[#0097B2]">
                     <span>Grand Total</span>

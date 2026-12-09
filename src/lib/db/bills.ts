@@ -36,6 +36,7 @@ export interface GstBill {
   customer_gstin?: string;
   place_of_supply: string;
   is_igst: boolean;
+  gst_inclusive?: boolean;
   items: BillItem[];
   subtotal: number;
   discount_amount: number;
@@ -163,7 +164,9 @@ export function computeBillTotals(params: {
   discountAmount: number;
   isIgst: boolean;
   billType: BillType;
+  gstInclusive?: boolean;
 }) {
+  const isInclusive = params.gstInclusive !== false; // Default: GST Included in price
   const normalizedItems = params.items.map((item) => {
     const qty = Math.max(1, Number(item.quantity) || 1);
     const unitPrice = Math.max(0, Number(item.unit_price) || 0);
@@ -178,9 +181,40 @@ export function computeBillTotals(params: {
 
   const subtotal = normalizedItems.reduce((sum, i) => sum + i.line_total, 0);
   const discountAmount = Math.max(0, Math.min(subtotal, Number(params.discountAmount) || 0));
-  const taxableAmount = Math.max(0, subtotal - discountAmount);
-  const discountFactor = subtotal > 0 ? taxableAmount / subtotal : 0;
+  const netAfterDiscount = Math.max(0, subtotal - discountAmount);
+  const discountFactor = subtotal > 0 ? netAfterDiscount / subtotal : 0;
 
+  if (isInclusive) {
+    // Price already includes GST: Grand Total stays exact (no 1-2 Rs rounding drift)
+    const grandTotal = Math.round(netAfterDiscount);
+    let taxableSum = 0;
+    for (const item of normalizedItems) {
+      const rate = Math.max(0, Number(item.gst_rate) || 0);
+      const itemNet = item.line_total * discountFactor;
+      taxableSum += itemNet / (1 + rate / 100);
+    }
+    const taxableAmount = Number(taxableSum.toFixed(2));
+    const totalGst = Number(Math.max(0, grandTotal - taxableAmount).toFixed(2));
+    const cgstAmount = params.isIgst ? 0 : Number((totalGst / 2).toFixed(2));
+    const sgstAmount = params.isIgst ? 0 : Number((totalGst - cgstAmount).toFixed(2));
+    const igstAmount = params.isIgst ? totalGst : 0;
+
+    return {
+      items: normalizedItems,
+      subtotal,
+      discount_amount: discountAmount,
+      taxable_amount: taxableAmount,
+      cgst_amount: cgstAmount,
+      sgst_amount: sgstAmount,
+      igst_amount: igstAmount,
+      total_gst: totalGst,
+      round_off: 0,
+      grand_total: grandTotal,
+    };
+  }
+
+  // Tax Exclusive fallback
+  const taxableAmount = Number(netAfterDiscount.toFixed(2));
   let totalGst = 0;
   for (const item of normalizedItems) {
     const rate = Math.max(0, Number(item.gst_rate) || 0);
@@ -190,7 +224,7 @@ export function computeBillTotals(params: {
 
   totalGst = Number(totalGst.toFixed(2));
   const cgstAmount = params.isIgst ? 0 : Number((totalGst / 2).toFixed(2));
-  const sgstAmount = params.isIgst ? 0 : Number((totalGst / 2).toFixed(2));
+  const sgstAmount = params.isIgst ? 0 : Number((totalGst - cgstAmount).toFixed(2));
   const igstAmount = params.isIgst ? totalGst : 0;
 
   const exactTotal = taxableAmount + totalGst;
@@ -201,7 +235,7 @@ export function computeBillTotals(params: {
     items: normalizedItems,
     subtotal,
     discount_amount: discountAmount,
-    taxable_amount: Number(taxableAmount.toFixed(2)),
+    taxable_amount: taxableAmount,
     cgst_amount: cgstAmount,
     sgst_amount: sgstAmount,
     igst_amount: igstAmount,
@@ -285,6 +319,7 @@ export const billsDb = {
       discountAmount: Number(input.discount_amount || 0),
       isIgst: Boolean(input.is_igst),
       billType: input.bill_type,
+      gstInclusive: input.gst_inclusive !== false,
     });
 
     const slug =
@@ -304,6 +339,7 @@ export const billsDb = {
       customer_gstin: input.customer_gstin?.trim().toUpperCase() || '',
       place_of_supply: input.place_of_supply?.trim() || '24 - Gujarat',
       is_igst: Boolean(input.is_igst),
+      gst_inclusive: input.gst_inclusive !== false,
       ...totals,
       payment_status: input.payment_status || (input.bill_type === 'estimate' ? 'unpaid' : 'paid'),
       payment_method: input.payment_method || 'UPI',
