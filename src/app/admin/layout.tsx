@@ -21,6 +21,7 @@ import {
   X,
   ChevronRight,
   Layers,
+  Receipt,
 } from 'lucide-react';
 
 interface StaffSession {
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { href: '/admin/products', label: 'Products', icon: Package, module: 'products' },
   { href: '/admin/categories', label: 'Categories', icon: Tag, module: 'products' },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingCart, module: 'orders' },
+  { href: '/admin/billing', label: 'GST Billing', icon: Receipt, module: 'billing' },
   { href: '/admin/leads', label: 'CRM Leads', icon: MessageSquare, module: 'crm' },
   { href: '/admin/customers', label: 'Customers', icon: Users, module: 'crm' },
   { href: '/admin/reviews', label: 'Reviews', icon: Star, module: 'reviews' },

@@ -21,6 +21,7 @@ export type AdminModule =
   | 'seo'
   | 'staff'
   | 'reports'
+  | 'billing'
   | 'settings';
 
 export const STAFF_ROLES: UserRole[] = [
@@ -61,6 +62,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, AdminModule[]> = {
     'seo',
     'staff',
     'reports',
+    'billing',
     'settings',
   ],
   manager: [
