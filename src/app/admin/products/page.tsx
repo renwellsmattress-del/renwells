@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, Search, X, Check, Upload, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronUp, Search, X, Check, Upload, Loader2, Star } from 'lucide-react';
 import { formatINR } from '@/lib/utils/format';
+import { compressAndUploadWebP, formatFileSize } from '@/lib/utils/image-upload';
 
 interface Variant {
   id: string;
@@ -23,11 +24,17 @@ interface Product {
   category_id: string;
   category_name?: string;
   short_description: string;
+  description?: string;
+  warranty?: string;
+  thickness_options?: string;
+  firmness?: string;
   base_price: number;
   images: Array<{ id: string; url: string; is_primary: boolean }>;
   variants: Variant[];
   is_active: boolean;
   is_featured: boolean;
+  is_best_seller?: boolean;
+  highlights?: string[];
   tags: string[];
   created_at: string;
 }
@@ -43,11 +50,21 @@ const EMPTY_PRODUCT = {
   category_id: '',
   short_description: '',
   description: '',
+  warranty: '10 Years Guarantee',
+  thickness_options: '6 inch',
+  firmness: 'Medium Firm',
   base_price: 0,
   is_active: true,
   is_featured: false,
+  is_best_seller: false,
   tags: [] as string[],
 };
+
+interface ModalImageItem {
+  id?: string;
+  url: string;
+  is_primary: boolean;
+}
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -60,6 +77,9 @@ export default function AdminProductsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [tagInput, setTagInput] = useState('');
+  const [modalImages, setModalImages] = useState<ModalImageItem[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageStatusMsg, setImageStatusMsg] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -82,6 +102,8 @@ export default function AdminProductsPage() {
     setEditingId(null);
     setEditProduct({ ...EMPTY_PRODUCT });
     setTagInput('');
+    setModalImages([]);
+    setImageStatusMsg('');
     setShowForm(true);
   }
 
@@ -92,13 +114,86 @@ export default function AdminProductsPage() {
       slug: p.slug,
       category_id: p.category_id,
       short_description: p.short_description,
+      description: p.description || p.short_description,
+      warranty: p.warranty || '',
+      thickness_options: p.thickness_options || '',
+      firmness: p.firmness || '',
       base_price: p.base_price,
       is_active: p.is_active,
       is_featured: p.is_featured,
-      tags: p.tags || [],
+      is_best_seller: p.is_best_seller,
+      tags: p.highlights || p.tags || [],
     });
-    setTagInput('');
+    setTagInput((p.highlights || p.tags || []).join(', '));
+    setModalImages(p.images || []);
+    setImageStatusMsg('');
     setShowForm(true);
+  }
+
+  async function handleProductImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingImage(true);
+    setImageStatusMsg('');
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const res = await compressAndUploadWebP(files[i], { maxWidth: 1400, maxHeight: 1400 });
+        const isFirst = modalImages.length === 0 && i === 0;
+        if (editingId) {
+          const imgRes = await fetch('/api/admin/products/images', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              product_id: editingId,
+              image_url: res.url,
+              alt_text: editProduct?.name || 'Renwells Mattress',
+              display_order: modalImages.length + i + 1,
+              is_primary: isFirst,
+            }),
+          });
+          const imgData = await imgRes.json();
+          if (imgRes.ok && imgData.image) {
+            setModalImages((prev) => [
+              ...prev,
+              { id: imgData.image.id, url: imgData.image.image_url, is_primary: imgData.image.is_primary },
+            ]);
+          }
+        } else {
+          setModalImages((prev) => [...prev, { url: res.url, is_primary: isFirst }]);
+        }
+        setImageStatusMsg(
+          `WebP compressed: ${formatFileSize(res.originalBytes)} → ${formatFileSize(res.compressedBytes)}`
+        );
+      }
+      if (editingId) await loadData();
+    } catch (err) {
+      setImageStatusMsg(err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleSetPrimaryImage(img: ModalImageItem, idx: number) {
+    if (editingId && img.id) {
+      await fetch('/api/admin/products/images', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product_id: editingId, image_id: img.id }),
+      });
+      await loadData();
+    }
+    setModalImages((prev) =>
+      prev.map((item, i) => ({ ...item, is_primary: i === idx }))
+    );
+  }
+
+  async function handleDeleteProductImage(img: ModalImageItem, idx: number) {
+    if (editingId && img.id) {
+      await fetch(`/api/admin/products/images?id=${img.id}`, { method: 'DELETE' });
+      await loadData();
+    }
+    setModalImages((prev) => prev.filter((_, i) => i !== idx));
   }
 
   async function handleSave() {
@@ -113,8 +208,25 @@ export default function AdminProductsPage() {
         body: JSON.stringify(editProduct),
       });
       if (res.ok) {
+        const data = await res.json();
+        if (!editingId && data.product?.id && modalImages.length > 0) {
+          for (let i = 0; i < modalImages.length; i++) {
+            await fetch('/api/admin/products/images', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                product_id: data.product.id,
+                image_url: modalImages[i].url,
+                alt_text: editProduct.name || 'Renwells Mattress',
+                display_order: i + 1,
+                is_primary: modalImages[i].is_primary || i === 0,
+              }),
+            });
+          }
+        }
         setShowForm(false);
         setEditProduct(null);
+        setModalImages([]);
         await loadData();
       }
     } finally {
@@ -181,6 +293,71 @@ export default function AdminProductsPage() {
               </button>
             </div>
             <div className="p-6 space-y-4">
+              {/* Product Images Upload + Edit Gallery */}
+              <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700">
+                    Product Images (Auto WebP Compress)
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-[#0097B2] transition cursor-pointer">
+                    {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    {uploadingImage ? 'Compressing…' : 'Upload Image(s)'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploadingImage}
+                      onChange={handleProductImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {imageStatusMsg && (
+                  <p className="text-[11px] font-semibold text-emerald-700">{imageStatusMsg}</p>
+                )}
+                {modalImages.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2.5 pt-1">
+                    {modalImages.map((img, idx) => (
+                      <div
+                        key={img.id || `${img.url}-${idx}`}
+                        className={`relative rounded-lg overflow-hidden border-2 aspect-[4/3] bg-white ${
+                          img.is_primary ? 'border-[#0097B2]' : 'border-slate-200'
+                        }`}
+                      >
+                        <img src={img.url} alt="Product" className="w-full h-full object-cover" />
+                        <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleSetPrimaryImage(img, idx)}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-0.5 ${
+                              img.is_primary
+                                ? 'bg-[#0097B2] text-white'
+                                : 'bg-white/90 text-slate-700 hover:bg-white'
+                            }`}
+                            title="Set Primary"
+                          >
+                            <Star className="w-2.5 h-2.5" />
+                            {img.is_primary ? 'Main' : 'Set'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteProductImage(img, idx)}
+                            className="p-1 rounded bg-white/90 text-red-600 hover:bg-red-50"
+                            title="Remove Image"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    No product photos uploaded yet. Select any JPG/PNG/WebP photo to compress & fit automatically.
+                  </p>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Product Name *</label>
@@ -224,6 +401,26 @@ export default function AdminProductsPage() {
                     min={0}
                     value={editProduct.base_price || 0}
                     onChange={(e) => setEditProduct((p) => ({ ...p, base_price: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0097B2]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Guarantee / Warranty</label>
+                  <input
+                    type="text"
+                    value={editProduct.warranty || ''}
+                    onChange={(e) => setEditProduct((p) => ({ ...p, warranty: e.target.value }))}
+                    placeholder="e.g. 5 Years Guarantee"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0097B2]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Thickness Options</label>
+                  <input
+                    type="text"
+                    value={editProduct.thickness_options || ''}
+                    onChange={(e) => setEditProduct((p) => ({ ...p, thickness_options: e.target.value }))}
+                    placeholder="e.g. 4 inch, 5 inch, 6 inch"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0097B2]"
                   />
                 </div>

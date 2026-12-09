@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Pencil, Trash2, X, Check, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, Loader2, Upload } from 'lucide-react';
+import { compressAndUploadWebP, formatFileSize } from '@/lib/utils/image-upload';
 
 interface Category {
   id: string;
@@ -32,6 +33,9 @@ export default function AdminCategoriesPage() {
   const [form, setForm] = useState<Partial<Category>>(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadInfo, setUploadInfo] = useState('');
+  const [uploadError, setUploadError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -49,13 +53,37 @@ export default function AdminCategoriesPage() {
   function openCreate() {
     setEditingId(null);
     setForm({ ...EMPTY });
+    setUploadInfo('');
+    setUploadError('');
     setShowForm(true);
   }
 
   function openEdit(c: Category) {
     setEditingId(c.id);
     setForm({ ...c });
+    setUploadInfo('');
+    setUploadError('');
     setShowForm(true);
+  }
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setUploadError('');
+    setUploadInfo('');
+    try {
+      const result = await compressAndUploadWebP(file, { maxWidth: 1400, maxHeight: 900 });
+      setForm((f) => ({ ...f, image_url: result.url }));
+      setUploadInfo(
+        `WebP compressed: ${formatFileSize(result.originalBytes)} → ${formatFileSize(result.compressedBytes)}`
+      );
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
   }
 
   async function handleSave() {
@@ -108,7 +136,38 @@ export default function AdminCategoriesPage() {
                 <X className="w-5 h-5 text-slate-500" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Category Hero Image Upload + Preview */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Category Hero Image (Auto WebP Compress)
+                </label>
+                {form.image_url && (
+                  <div className="relative rounded-xl overflow-hidden border border-slate-200 aspect-[16/9] bg-slate-50">
+                    <img
+                      src={form.image_url}
+                      alt="Category preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-[#0097B2] transition cursor-pointer">
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    {uploading ? 'Compressing & Uploading…' : 'Upload Image (Auto WebP)'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploading}
+                      onChange={handleImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {uploadInfo && <span className="text-[11px] font-semibold text-emerald-700">{uploadInfo}</span>}
+                </div>
+                {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
+              </div>
+
               {[
                 { label: 'Name *', key: 'name', type: 'text' },
                 { label: 'Slug', key: 'slug', type: 'text' },
