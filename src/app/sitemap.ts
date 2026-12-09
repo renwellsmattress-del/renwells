@@ -40,7 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   for (const cat of categories) {
     entries.push({
-      url: `${baseUrl}/${cat.slug}`,
+      url: `${baseUrl}/category/${cat.slug}`,
       lastModified: now,
       changeFrequency: 'weekly',
       priority: 0.85,

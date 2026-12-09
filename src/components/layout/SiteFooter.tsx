@@ -45,7 +45,7 @@ export function SiteFooter({
             </li>
             {categories.map((cat) => (
               <li key={cat.id}>
-                <Link href={`/${cat.slug}`} className="hover:text-[#38BDF8] transition">
+                <Link href={`/category/${cat.slug}`} className="hover:text-[#38BDF8] transition">
                   {cat.name}
                 </Link>
               </li>

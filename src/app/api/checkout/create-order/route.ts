@@ -4,6 +4,11 @@ import { db } from '@/lib/db/store';
 import { getCurrentSession } from '@/lib/auth/session';
 import { getRazorpayInstance } from '@/lib/razorpay';
 import { isRazorpayConfigured } from '@/lib/supabase/config';
+import {
+  calculatePriceFromDimensions,
+  getVariantRatePerSqFt,
+  parseDimensionsInches,
+} from '@/lib/utils/pricing';
 
 const checkoutSchema = z.object({
   customer_name: z.string().min(2),
@@ -88,7 +93,27 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      const lineTotal = Number(variant.selling_price) * reqItem.quantity;
+      let unitPrice = Number(variant.selling_price);
+      let unitMrp = Number(variant.mrp);
+
+      if (variant.is_custom_size && reqItem.custom_dimensions) {
+        const parsedDims = parseDimensionsInches(reqItem.custom_dimensions);
+        const ratePerSqFt = getVariantRatePerSqFt({
+          categorySlug: product.category?.slug,
+          thickness: variant.thickness,
+          dimensionsInches: variant.dimensions_inches,
+          sellingPrice: Number(variant.selling_price),
+        });
+        if (parsedDims && ratePerSqFt) {
+          const lengthIn = Math.max(24, Math.min(96, parsedDims.dimA));
+          const widthIn = Math.max(24, Math.min(96, parsedDims.dimB));
+          const calc = calculatePriceFromDimensions(lengthIn, widthIn, ratePerSqFt);
+          unitPrice = calc.sellingPrice;
+          unitMrp = calc.mrp;
+        }
+      }
+
+      const lineTotal = unitPrice * reqItem.quantity;
       subtotal += lineTotal;
       orderItems.push({
         product_id: product.id,
@@ -98,8 +123,8 @@ export async function POST(req: Request) {
         custom_dimensions: reqItem.custom_dimensions || null,
         thickness: variant.thickness,
         sku: variant.sku,
-        mrp: Number(variant.mrp),
-        unit_price: Number(variant.selling_price),
+        mrp: unitMrp,
+        unit_price: unitPrice,
         quantity: reqItem.quantity,
         line_total: lineTotal,
       });

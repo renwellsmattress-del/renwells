@@ -130,11 +130,11 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
-                  href={`/${cat.slug}`}
+                  href={`/category/${cat.slug}`}
                   className="card-elevated rounded-2xl overflow-hidden group flex flex-col"
                 >
                   <div className="aspect-[4/3] bg-slate-100 overflow-hidden">

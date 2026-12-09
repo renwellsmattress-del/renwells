@@ -115,7 +115,7 @@ export function SiteHeader({
               {categories.map((cat) => (
                 <Link
                   key={cat.id}
-                  href={`/${cat.slug}`}
+                  href={`/category/${cat.slug}`}
                   className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#E6F7FA] hover:text-[#0097B2] transition"
                 >
                   <img
@@ -214,7 +214,7 @@ export function SiteHeader({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Pocket Spring, PU Foam, Euro-Top, 6×6 ft, Pillows..."
+              placeholder="Search PU Foam, Latex, Memory Foam, Pocket Spring, Hotel Mattress..."
               autoFocus
               className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#0097B2]"
             />
@@ -266,7 +266,7 @@ export function SiteHeader({
                 {categories.map((cat) => (
                   <Link
                     key={cat.id}
-                    href={`/${cat.slug}`}
+                    href={`/category/${cat.slug}`}
                     onClick={() => setMobileOpen(false)}
                     className="block px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-[#E6F7FA] hover:text-[#0097B2]"
                   >

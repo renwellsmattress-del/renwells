@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Heart, ShoppingBag, ShieldCheck, Layers } from 'lucide-react';
 import type { ProductWithDetails } from '@/types/database';
 import { formatINR, useStore } from '@/components/providers/StoreProvider';
+import { CATEGORY_RATE_RULES } from '@/lib/utils/pricing';
 
 export function ProductCard({ product }: { product: ProductWithDetails }) {
   const { addToCart, wishlistIds, toggleWishlist } = useStore();
@@ -15,6 +16,12 @@ export function ProductCard({ product }: { product: ProductWithDetails }) {
   const lowestPrice = activeVariants.length
     ? Math.min(...activeVariants.map((v) => Number(v.selling_price)))
     : 0;
+  const rateRule = product.category?.slug
+    ? CATEGORY_RATE_RULES[product.category.slug]
+    : undefined;
+  const lowestRatePerSqFt = rateRule
+    ? Math.min(...rateRule.rates.map((r) => r.ratePerSqFt))
+    : null;
   const matchingMrp = defaultVariant ? Number(defaultVariant.mrp) : 0;
   const discountPct = defaultVariant
     ? Math.round(Number(defaultVariant.discount_percent))
@@ -118,7 +125,9 @@ export function ProductCard({ product }: { product: ProductWithDetails }) {
       <div className="px-5 pb-5 pt-3 border-t border-slate-100">
         <div className="flex items-baseline justify-between gap-2">
           <div>
-            <span className="text-xs text-slate-500 block">Starting from</span>
+            <span className="text-xs text-slate-500 block">
+              {lowestRatePerSqFt ? `From ${formatINR(lowestRatePerSqFt)}/sq.ft • Starting` : 'Starting from'}
+            </span>
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-extrabold text-slate-900">
                 {lowestPrice > 0 ? formatINR(lowestPrice) : 'Price on Request'}
